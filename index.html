@@ -165,7 +165,7 @@ const HASH=/^#[\w-]{22}$/;
   const all=new Map(), links=[], saveKey='bingo-'+code;
   try{for(const x of JSON.parse(store(saveKey)||'[]'))all.set(x.id,x)}catch{}
   const show=()=>{items=[...all.values()].filter(x=>!x.gone).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1));store(saveKey,JSON.stringify([...all.values()]));render()};
-  const send=async(l,x)=>{if(l.up())l.pub(x.id,await seal(x))};
+  const send=async(l,x)=>{if(l.up())await l.pub(x.id,await seal(x),x.u)};
   const put=(id,p)=>{const old=all.get(id)||{};const x={...old,...p,id,u:Math.max(Date.now(),(old.u||0)+1)};all.set(id,x);show();links.forEach(l=>send(l,x))};
   col={doc:id=>({update:async p=>put(id,p),delete:async()=>put(id,{gone:true})}),add:async p=>put(b64(crypto.getRandomValues(new Uint8Array(9))),p)};
 
@@ -189,13 +189,30 @@ const HASH=/^#[\w-]{22}$/;
     c.on('message',(t,m)=>got(l,m.toString(),t.slice(topic.length)));
   }
   const web=(window.BINGO_NTFY||'https://ntfy.sh')+'/'+topic.replace(/\W/g,'-').slice(0,-1);
-  const n={seen:new Map(),up:()=>es?.readyState===1,pub:(id,t)=>fetch(web,{method:'POST',body:t}).catch(()=>{})};links.push(n);
-  let es;const dial=()=>{
-    es=new EventSource(web+'/sse?since=all');
-    es.onopen=()=>joined(n);
-    es.onmessage=e=>{try{got(n,JSON.parse(e.data).message||'')}catch{}};
-    es.onerror=()=>{if(es.readyState===2)setTimeout(dial,15000)};
-  };dial();
+  const n={seen:new Map(),up:()=>true,pub:async(id,t,u)=>{try{const r=await fetch(web,{method:'POST',body:t});if(r.ok)n.seen.set(id,Math.max(u,n.seen.get(id)||0))}catch{}}};links.push(n);
+  let es,heard=0,since='all',busyWeb=false;
+  const line=async t=>{let e;try{e=JSON.parse(t)}catch{return}if(e.event==='message'){since=e.id;await got(n,e.message||'')}};
+  // Fetch anything missed, then re-send whatever the relay never got.
+  const catchUp=async()=>{
+    if(busyWeb)return;busyWeb=true;
+    try{
+      const r=await fetch(web+'/json?poll=1&since='+since);
+      if(r.ok){for(const t of (await r.text()).split('\n'))if(t)await line(t);
+        online();for(const x of all.values())if(x.u>(n.seen.get(x.id)||0))await send(n,x)}
+    }catch{}
+    busyWeb=false;
+  };
+  const dial=()=>{
+    es=new EventSource(web+'/sse');
+    for(const k of ['open','keepalive','message'])es.addEventListener(k,e=>{if(e.data){heard=Date.now();line(e.data)}});
+    es.onerror=()=>{heard=0;if(es.readyState===2)setTimeout(dial,15000)};
+  };
+  catchUp();dial();
+  // The live stream does the work; poll only when it has gone quiet.
+  setInterval(()=>{const owed=[...all.values()].some(x=>x.u>(n.seen.get(x.id)||0));
+    if(!document.hidden&&(owed||Date.now()-heard>60000))catchUp()},20000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)catchUp()});
+  addEventListener('online',catchUp);
 })().catch(()=>status("This browser can't open the card. Try the link in Chrome or Safari."));
 }
 </script>
