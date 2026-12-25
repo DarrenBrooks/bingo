@@ -142,7 +142,7 @@ $('shareBtn').onclick=async()=>{
   catch(e){if(e.name!=='AbortError')say('Copy this link: '+url)}
 };
 
-/* Sync. Each square is one retained MQTT message on two free public brokers, encrypted with
+/* Sync. Each square is one message on three free public relays (two MQTT, one ntfy.sh over plain HTTPS), encrypted with
    the key in the link's #hash. Every phone also keeps a full copy and re-sends anything a
    broker has lost. The newest change to a square wins. */
 const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
@@ -165,27 +165,37 @@ const HASH=/^#[\w-]{22}$/;
   const all=new Map(), links=[], saveKey='bingo-'+code;
   try{for(const x of JSON.parse(store(saveKey)||'[]'))all.set(x.id,x)}catch{}
   const show=()=>{items=[...all.values()].filter(x=>!x.gone).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1));store(saveKey,JSON.stringify([...all.values()]));render()};
-  const send=async(l,x)=>{if(l.c.connected)l.c.publish(topic+x.id,await seal(x),{retain:true,qos:1})};
+  const send=async(l,x)=>{if(l.up())l.pub(x.id,await seal(x))};
   const put=(id,p)=>{const old=all.get(id)||{};const x={...old,...p,id,u:Math.max(Date.now(),(old.u||0)+1)};all.set(id,x);show();links.forEach(l=>send(l,x))};
   col={doc:id=>({update:async p=>put(id,p),delete:async()=>put(id,{gone:true})}),add:async p=>put(b64(crypto.getRandomValues(new Uint8Array(9))),p)};
 
   if(all.size){ready=true;show()}
-  const slow=setTimeout(()=>say("Can't reach the others right now. Your changes are saved on this phone and will send when it reconnects."),10000);
+  const slow=setTimeout(()=>{ready=true;render();say("Can't reach the others right now. Your changes are saved on this phone and will send when it reconnects.")},10000);
   const online=()=>{clearTimeout(slow);if($('msg').textContent.startsWith("Can't reach"))say('');if(!ready){ready=true;render()}};
-  for(const url of window.BINGO_BROKERS||BROKERS){
-    const l={c:mqtt.connect(url,{reconnectPeriod:3000,connectTimeout:8000,keepalive:30,queueQoSZero:false}),seen:new Map()};links.push(l);
-    l.c.on('error',()=>{});
-    l.c.on('connect',()=>{l.seen.clear();l.c.subscribe(topic+'+',{qos:1},err=>{
-      if(err)return;
-      setTimeout(()=>{online();for(const x of all.values())if(x.u>(l.seen.get(x.id)||0))send(l,x)},2000)})});
-    l.c.on('message',async(t,m)=>{
-      let v;try{v=await unseal(m.toString())}catch{return}
-      if(!v||t!==topic+v.id||!(v.u>0))return;
-      l.seen.set(v.id,Math.max(v.u,l.seen.get(v.id)||0));
-      if(v.u<=(all.get(v.id)?.u||0))return;
-      all.set(v.id,{id:v.id,text:String(v.text||'').slice(0,80),who:String(v.who||'').slice(0,20),done:v.done===true,doneAt:v.doneAt,at:+v.at||0,gone:v.gone===true,u:+v.u});show();
-    });
+  const got=async(l,t,id)=>{
+    let v;try{v=await unseal(t)}catch{return}
+    if(!v||typeof v.id!=='string'||(id&&id!==v.id)||!(v.u>0))return;
+    l.seen.set(v.id,Math.max(v.u,l.seen.get(v.id)||0));
+    if(v.u<=(all.get(v.id)?.u||0))return;
+    all.set(v.id,{id:v.id,text:String(v.text||'').slice(0,80),who:String(v.who||'').slice(0,20),done:v.done===true,doneAt:v.doneAt,at:+v.at||0,gone:v.gone===true,u:+v.u});show();
+  };
+  const joined=l=>setTimeout(()=>{online();for(const x of all.values())if(x.u>(l.seen.get(x.id)||0))send(l,x)},2000);
+
+  if(window.mqtt)for(const url of window.BINGO_BROKERS||BROKERS){
+    const c=mqtt.connect(url,{reconnectPeriod:3000,connectTimeout:8000,keepalive:30,queueQoSZero:false});
+    const l={seen:new Map(),up:()=>c.connected,pub:(id,t)=>c.publish(topic+id,t,{retain:true,qos:1})};links.push(l);
+    c.on('error',()=>{});
+    c.on('connect',()=>{l.seen.clear();c.subscribe(topic+'+',{qos:1},err=>{if(!err)joined(l)})});
+    c.on('message',(t,m)=>got(l,m.toString(),t.slice(topic.length)));
   }
+  const web=(window.BINGO_NTFY||'https://ntfy.sh')+'/'+topic.replace(/\W/g,'-').slice(0,-1);
+  const n={seen:new Map(),up:()=>es?.readyState===1,pub:(id,t)=>fetch(web,{method:'POST',body:t}).catch(()=>{})};links.push(n);
+  let es;const dial=()=>{
+    es=new EventSource(web+'/sse?since=all');
+    es.onopen=()=>joined(n);
+    es.onmessage=e=>{try{got(n,JSON.parse(e.data).message||'')}catch{}};
+    es.onerror=()=>{if(es.readyState===2)setTimeout(dial,15000)};
+  };dial();
 })().catch(()=>status("This browser can't open the card. Try the link in Chrome or Safari."));
 }
 </script>
