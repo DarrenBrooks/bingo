@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<title>Christmas bingo</title>
+<meta name="robots" content="noindex">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link href="https://fonts.googleapis.com/css2?family=Chango&family=Nunito:wght@600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#c4142d,#4d0813);--stripe:light-dark(#b50f27,#430610);--card:light-dark(#fff,#24080d);--ink:light-dark(#3a0610,#ffe9e4);--soft:light-dark(#7d4a52,#d3a5a5);--line:light-dark(#c4142d,#a83244);--green:light-dark(#0c6b3f,#1b8a55);--gold:#ffd25e}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;min-height:100vh;background:repeating-linear-gradient(115deg,var(--bg) 0 34px,var(--stripe) 34px 68px);color:var(--ink);font:600 16px/1.4 Nunito,system-ui,sans-serif;overflow-x:clip}
+main{max-width:720px;margin:auto;padding:20px 16px 48px}
+button,input{font:inherit;color:inherit}button{cursor:pointer;min-height:44px}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<style>
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;color:#fff}
+h1{font:400 clamp(32px,9vw,52px)/1.05 Chango,Nunito,sans-serif;margin:0}
+header svg{width:clamp(76px,21vw,120px);flex:none}
+#count{color:#fff;margin:10px 0 14px;font-size:17px}
+</style>
+<header><h1>Christmas bingo</h1>
+<svg viewBox="0 0 120 90" aria-hidden="true"><g fill="#0c6b3f"><path id="lf" d="M58 52C50 50 49 41 41 42 39 33 30 35 26 27 20 30 13 24 4 25 9 32 7 38 14 42 13 50 22 50 25 57 33 53 41 61 58 52Z"/><path d="M62 52C70 50 71 41 79 42 81 33 90 35 94 27 100 30 107 24 116 25 111 32 113 38 106 42 107 50 98 50 95 57 87 53 79 61 62 52Z"/></g><path d="M10 28Q34 40 56 51M110 28Q86 40 64 51" fill="none" stroke="#7cc79b" stroke-width="2"/><g fill="#ffd25e"><circle cx="50" cy="58" r="11"/><circle cx="71" cy="58" r="11"/><circle cx="60" cy="74" r="11"/></g><g fill="#fff3c9"><circle cx="46" cy="54" r="3"/><circle cx="67" cy="54" r="3"/><circle cx="56" cy="70" r="3"/></g></svg></header>
+<p id="count" role="status">Getting the card…</p>
+
+<style>
+#card{background:var(--card);border-radius:14px;padding:10px;box-shadow:0 8px 0 #0003}
+#grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;background:var(--line);border:2px solid var(--line);border-radius:6px;overflow:hidden}
+#grid button{position:relative;min-height:clamp(118px,33vw,220px);border:0;border-radius:0;background:var(--card);padding:7px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;touch-action:manipulation}
+#grid button:focus-visible{outline-offset:-4px}
+#grid b{font-weight:800;font-size:clamp(13px,3.7vw,18px);line-height:1.2;overflow-wrap:break-word;hyphens:auto;max-width:100%;flex:none}
+#grid small{flex:none;font-size:13px;color:var(--soft);margin-top:4px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#grid .done{background:var(--green);color:#fff}#grid .done small{color:#fff}
+#grid .done::before{content:"";width:26px;height:14px;border:solid var(--gold);border-width:0 0 6px 6px;transform:rotate(-45deg);margin-bottom:9px;flex:none;animation:st .3s ease-out}
+@keyframes st{from{transform:rotate(-45deg) scale(2.4);opacity:0}}
+#grid .add{color:var(--line);font-size:32px;font-weight:800}
+:root[data-theme=dark] #grid .add{color:var(--soft)}
+.editing .sq{box-shadow:inset 0 0 0 3px var(--gold)}
+#bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.btn{flex:1 1 40%;border:0;border-radius:10px;background:var(--gold);color:#3a0610;font-weight:800;padding:10px 14px}
+.alt{background:#0003;color:#fff;box-shadow:inset 0 0 0 2px #fff}
+#msg{background:#fff;color:#3a0610;border-radius:10px;padding:12px 14px;margin:14px 0 0}
+</style>
+<div id="card"><div id="grid"></div></div>
+<div id="bar"><button class="btn" id="addBtn">Add a prediction</button><button class="btn alt" id="shareBtn">Share link</button><button class="btn alt" id="editBtn" aria-pressed="false">Edit squares</button></div>
+<p id="msg" role="alert" hidden></p>
+
+<style>
+dialog{border:0;border-radius:16px;background:var(--card);color:var(--ink);padding:20px;width:min(92vw,420px);margin-top:12vh}
+dialog::backdrop{background:#2a0309b3}
+dialog h2{font:400 24px/1.1 Chango,Nunito,sans-serif;margin:0 0 14px}
+label{display:block;font-weight:800;margin-bottom:12px}
+input{display:block;width:100%;min-height:48px;margin-top:4px;padding:8px 12px;border:2px solid var(--line);border-radius:8px;background:transparent}
+dialog .row{display:flex;gap:10px;flex-wrap:wrap}
+dialog .alt{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--line)}
+#saved{margin:12px 0 0;min-height:22px;color:var(--soft)}
+</style>
+<dialog id="dlg" aria-labelledby="dt"><form id="form"><h2 id="dt">Add a prediction</h2>
+<label for="what">What's going to happen?<input id="what" maxlength="80" autocomplete="off" required></label>
+<label for="who">Who said it? (optional)<input id="who" maxlength="20" autocomplete="off"></label>
+<div class="row"><button class="btn" id="save">Add</button><button type="button" class="btn alt" id="del">Delete</button><button type="button" class="btn alt" id="close">Done</button></div>
+<p id="saved" role="status"></p></form></dialog>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/mqtt@5.10.1/dist/mqtt.min.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), grid=$('grid'), dlg=$('dlg');
+const els=new Map(), busy=new Set();
+let col=null, items=[], ready=false, editing=false, current=null;
+const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
+const status=t=>$('count').textContent=t;
+const store=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||'';localStorage.setItem(k,v)}catch{return ''}};
+const why=()=>"That didn't save. Try again.";
+
+const time=n=>typeof n==='number'?new Date(n).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}):'';
+
+function render(){
+  const ids=new Set(items.map(x=>x.id));
+  for(const [id,el] of els) if(!ids.has(id)){el.remove();els.delete(id)}
+  items.forEach((x,i)=>{
+    let el=els.get(x.id);
+    if(!el){
+      el=document.createElement('button');el.append(document.createElement('b'),document.createElement('small'));
+      el.onclick=()=>editing?open(x.id):tick(x.id);els.set(x.id,el);
+    }
+    const [b,s]=el.children, sub=[x.who,x.done?time(x.doneAt):''].filter(Boolean).join(', ');
+    if(b.textContent!==x.text)b.textContent=x.text;
+    if(s.textContent!==sub)s.textContent=sub;
+    s.hidden=!sub;el.className='sq'+(x.done?' done':'');el.setAttribute('aria-pressed',x.done);
+    if(grid.children[i]!==el)grid.insertBefore(el,grid.children[i]||null);
+  });
+  const want=Math.max(9,Math.ceil(items.length/3)*3)-items.length, adds=grid.querySelectorAll('.add');
+  for(let i=adds.length;i<want;i++){const a=document.createElement('button');a.className='add';a.textContent='+';a.setAttribute('aria-label','Add a prediction');a.onclick=()=>open();grid.append(a)}
+  for(let i=want;i<adds.length;i++)adds[i].remove();
+  if(!ready)return;
+  const n=items.filter(x=>x.done).length;
+  status(!items.length?'Tap a square to add your first prediction.':n===items.length?'Full house! All '+n+' happened.':n+' of '+items.length+' happened. Tap a square when it does.');
+}
+
+async function tick(id){
+  const x=items.find(x=>x.id===id);if(!x||!col||busy.has(id))return;
+  busy.add(id);say('');
+  try{await col.doc(id).update({done:!x.done,doneAt:x.done?null:Date.now()})}catch(e){say(why(e))}
+  busy.delete(id);
+}
+function open(id){
+  if(!ready){say("The card hasn't loaded yet. Give it a moment.");return}
+  const x=items.find(x=>x.id===id);current=x?id:null;
+  $('dt').textContent=x?'Edit square':'Add a prediction';$('save').textContent=x?'Save':'Add';$('del').hidden=!x;$('del').style.display=x?'':'none';
+  $('what').value=x?x.text:store('bingo-draft');$('who').value=x?x.who:store('bingo-who');$('saved').textContent='';
+  dlg.showModal();$('what').focus();
+}
+$('what').oninput=()=>{if(!current)store('bingo-draft',$('what').value)};
+$('form').onsubmit=async e=>{
+  e.preventDefault();const text=$('what').value.trim(), who=$('who').value.trim();
+  if(!text||!col||$('save').disabled)return;
+  $('save').disabled=true;$('saved').textContent='Saving…';
+  try{
+    if(current){await col.doc(current).update({text,who});dlg.close()}
+    else{
+      await col.add({text,who,done:false,doneAt:null,at:Date.now()});
+      store('bingo-who',who);store('bingo-draft','');$('what').value='';$('saved').textContent='Added: '+text;$('what').focus();
+    }
+  }catch(err){$('saved').textContent=why(err)}
+  $('save').disabled=false;
+};
+$('del').onclick=async()=>{try{await col.doc(current).delete();dlg.close()}catch(e){$('saved').textContent=why(e)}};
+$('close').onclick=()=>dlg.close();
+$('addBtn').onclick=()=>open();
+$('editBtn').onclick=()=>{editing=!editing;grid.classList.toggle('editing',editing);$('editBtn').setAttribute('aria-pressed',editing);$('editBtn').textContent=editing?'Finish editing':'Edit squares'};
+
+render();
+$('shareBtn').onclick=async()=>{
+  const url=location.href;
+  try{if(navigator.share)await navigator.share({title:'Christmas bingo',url});else{await navigator.clipboard.writeText(url);say('Link copied. Paste it to the others.')}}
+  catch(e){if(e.name!=='AbortError')say('Copy this link: '+url)}
+};
+
+/* Sync. Each square is one retained MQTT message on two free public brokers, encrypted with
+   the key in the link's #hash. Every phone also keeps a full copy and re-sends anything a
+   broker has lost. The newest change to a square wins. */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+const b64=u=>btoa(String.fromCharCode(...u)).replace(/\+/g,'-').replace(/\//g,'_').replace(/=/g,'');
+const un64=t=>Uint8Array.from(atob(t.replace(/-/g,'+').replace(/_/g,'/')),c=>c.charCodeAt(0));
+const HASH=/^#[\w-]{22}$/;
+(async()=>{
+  let code=HASH.test(location.hash)?location.hash.slice(1):store('bingo-card');
+  if(!HASH.test('#'+code))code=b64(crypto.getRandomValues(new Uint8Array(16)));
+  history.replaceState(null,'','#'+code);store('bingo-card',code);
+  addEventListener('hashchange',()=>location.reload());
+
+  const raw=un64(code), key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt','decrypt']);
+  const topic='xmasbingo/'+b64(new Uint8Array(await crypto.subtle.digest('SHA-256',raw))).slice(0,24)+'/';
+  const seal=async o=>{const iv=crypto.getRandomValues(new Uint8Array(12));
+    const c=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,new TextEncoder().encode(JSON.stringify(o))));
+    return b64(iv)+'.'+b64(c)};
+  const unseal=async t=>{const [iv,c]=t.split('.').map(un64);return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv},key,c)))};
+
+  const all=new Map(), links=[], saveKey='bingo-'+code;
+  try{for(const x of JSON.parse(store(saveKey)||'[]'))all.set(x.id,x)}catch{}
+  const show=()=>{items=[...all.values()].filter(x=>!x.gone).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1));store(saveKey,JSON.stringify([...all.values()]));render()};
+  const send=async(l,x)=>{if(l.c.connected)l.c.publish(topic+x.id,await seal(x),{retain:true,qos:1})};
+  const put=(id,p)=>{const old=all.get(id)||{};const x={...old,...p,id,u:Math.max(Date.now(),(old.u||0)+1)};all.set(id,x);show();links.forEach(l=>send(l,x))};
+  col={doc:id=>({update:async p=>put(id,p),delete:async()=>put(id,{gone:true})}),add:async p=>put(b64(crypto.getRandomValues(new Uint8Array(9))),p)};
+
+  if(all.size){ready=true;show()}
+  const slow=setTimeout(()=>say("Can't reach the others right now. Your changes are saved on this phone and will send when it reconnects."),10000);
+  const online=()=>{clearTimeout(slow);if($('msg').textContent.startsWith("Can't reach"))say('');if(!ready){ready=true;render()}};
+  for(const url of window.BINGO_BROKERS||BROKERS){
+    const l={c:mqtt.connect(url,{reconnectPeriod:3000,connectTimeout:8000,keepalive:30,queueQoSZero:false}),seen:new Map()};links.push(l);
+    l.c.on('error',()=>{});
+    l.c.on('connect',()=>{l.seen.clear();l.c.subscribe(topic+'+',{qos:1},err=>{
+      if(err)return;
+      setTimeout(()=>{online();for(const x of all.values())if(x.u>(l.seen.get(x.id)||0))send(l,x)},2000)})});
+    l.c.on('message',async(t,m)=>{
+      let v;try{v=await unseal(m.toString())}catch{return}
+      if(!v||t!==topic+v.id||!(v.u>0))return;
+      l.seen.set(v.id,Math.max(v.u,l.seen.get(v.id)||0));
+      if(v.u<=(all.get(v.id)?.u||0))return;
+      all.set(v.id,{id:v.id,text:String(v.text||'').slice(0,80),who:String(v.who||'').slice(0,20),done:v.done===true,doneAt:v.doneAt,at:+v.at||0,gone:v.gone===true,u:+v.u});show();
+    });
+  }
+})().catch(()=>status("This browser can't open the card. Try the link in Chrome or Safari."));
+}
+</script>
+</body>
+</html>
