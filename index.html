@@ -36,12 +36,16 @@ header svg{width:clamp(76px,21vw,120px);flex:none}
 #grid button:focus-visible{outline-offset:-4px}
 #grid b{font-weight:800;font-size:clamp(13px,3.7vw,18px);line-height:1.2;overflow-wrap:break-word;hyphens:auto;max-width:100%;flex:none}
 #grid small{flex:none;font-size:13px;color:var(--soft);margin-top:4px;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sq{position:relative;display:grid;background:var(--card)}
+#grid .sq button{background:none}
+#grid .sq i{font:400 32px/1 Chango,Nunito,sans-serif;color:var(--gold);margin-bottom:6px;flex:none}
 #grid .done{background:var(--green);color:#fff}#grid .done small{color:#fff}
-#grid .done::before{content:"";width:26px;height:14px;border:solid var(--gold);border-width:0 0 6px 6px;transform:rotate(-45deg);margin-bottom:9px;flex:none;animation:st .3s ease-out}
-@keyframes st{from{transform:rotate(-45deg) scale(2.4);opacity:0}}
+#grid .less{position:absolute;top:0;right:0;width:40px;height:44px;min-height:0;padding:0;font-size:26px;font-weight:800;line-height:1;color:#fff}
+#grid .bump i{animation:st .25s ease-out}
+@keyframes st{from{transform:scale(1.8)}}
 #grid .add{color:var(--line);font-size:32px;font-weight:800}
 :root[data-theme=dark] #grid .add{color:var(--soft)}
-.editing .sq{box-shadow:inset 0 0 0 3px var(--gold)}
+.editing .less{display:none!important}.editing .sq::after{content:"";position:absolute;inset:0;pointer-events:none;box-shadow:inset 0 0 0 3px var(--gold)}
 #bar{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
 .btn{flex:1 1 40%;border:0;border-radius:10px;background:var(--gold);color:#3a0610;font-weight:800;padding:10px 14px}
 .alt{background:#0003;color:#fff;box-shadow:inset 0 0 0 2px #fff}
@@ -71,7 +75,7 @@ dialog .alt{background:none;color:var(--ink);box-shadow:inset 0 0 0 2px var(--li
 <script>
 {
 const $=i=>document.getElementById(i), grid=$('grid'), dlg=$('dlg');
-const els=new Map(), busy=new Set();
+const els=new Map();
 let col=null, items=[], ready=false, editing=false, current=null;
 const say=t=>{$('msg').textContent=t;$('msg').hidden=!t};
 const status=t=>$('count').textContent=t;
@@ -86,28 +90,35 @@ function render(){
   items.forEach((x,i)=>{
     let el=els.get(x.id);
     if(!el){
-      el=document.createElement('button');el.append(document.createElement('b'),document.createElement('small'));
-      el.onclick=()=>editing?open(x.id):tick(x.id);els.set(x.id,el);
+      el=document.createElement('div');
+      const hit=document.createElement('button'),less=document.createElement('button');
+      hit.append(...['i','b','small'].map(t=>document.createElement(t)));
+      hit.onclick=()=>editing?open(x.id):count(x.id,1);
+      less.className='less';less.textContent='\u2212';less.onclick=()=>count(x.id,-1);
+      el.append(hit,less);els.set(x.id,el);
     }
-    const [b,s]=el.children, sub=[x.who,x.done?time(x.doneAt):''].filter(Boolean).join(', ');
+    const [hit,less]=el.children,[num,b,s]=hit.children, sub=[x.who,x.n?time(x.doneAt):''].filter(Boolean).join(', ');
+    const was=num.textContent;
+    if(was!==String(x.n)){num.textContent=x.n;el.classList.remove('bump');void el.offsetWidth}
     if(b.textContent!==x.text)b.textContent=x.text;
     if(s.textContent!==sub)s.textContent=sub;
-    s.hidden=!sub;el.className='sq'+(x.done?' done':'');el.setAttribute('aria-pressed',x.done);
+    num.hidden=less.hidden=!x.n;s.hidden=!sub;
+    el.className='sq'+(x.n?' done':'')+(was!==''&&was!==String(x.n)?' bump':'');
+    hit.setAttribute('aria-label',x.text+(x.who?', said by '+x.who:'')+'. Happened '+x.n+(x.n===1?' time':' times')+(editing?'. Edit':'. Add one'));
+    less.setAttribute('aria-label','Take one off '+x.text);
     if(grid.children[i]!==el)grid.insertBefore(el,grid.children[i]||null);
   });
   const want=Math.max(9,Math.ceil(items.length/3)*3)-items.length, adds=grid.querySelectorAll('.add');
   for(let i=adds.length;i<want;i++){const a=document.createElement('button');a.className='add';a.textContent='+';a.setAttribute('aria-label','Add a prediction');a.onclick=()=>open();grid.append(a)}
   for(let i=want;i<adds.length;i++)adds[i].remove();
   if(!ready)return;
-  const n=items.filter(x=>x.done).length;
-  status(!items.length?'Tap a square to add your first prediction.':n===items.length?'Full house! All '+n+' happened.':n+' of '+items.length+' happened. Tap a square when it does.');
+  const hit=items.filter(x=>x.n).length, sum=items.reduce((t,x)=>t+x.n,0);
+  status(!items.length?'Tap a square to add your first prediction.':(hit===items.length?'Full house! All '+hit+' happened':hit+' of '+items.length+' happened')+(sum?', '+sum+(sum===1?' time':' times')+' in total.':'. Tap a square each time it does.'));
 }
 
-async function tick(id){
-  const x=items.find(x=>x.id===id);if(!x||!col||busy.has(id))return;
-  busy.add(id);say('');
-  try{await col.doc(id).update({done:!x.done,doneAt:x.done?null:Date.now()})}catch(e){say(why(e))}
-  busy.delete(id);
+async function count(id,by){
+  if(!col||!items.some(x=>x.id===id))return;
+  say('');try{await col.doc(id).count(by)}catch(e){say(why(e))}
 }
 function open(id){
   if(!ready){say("The card hasn't loaded yet. Give it a moment.");return}
@@ -133,7 +144,7 @@ $('form').onsubmit=async e=>{
 $('del').onclick=async()=>{try{await col.doc(current).delete();dlg.close()}catch(e){$('saved').textContent=why(e)}};
 $('close').onclick=()=>dlg.close();
 $('addBtn').onclick=()=>open();
-$('editBtn').onclick=()=>{editing=!editing;grid.classList.toggle('editing',editing);$('editBtn').setAttribute('aria-pressed',editing);$('editBtn').textContent=editing?'Finish editing':'Edit squares'};
+$('editBtn').onclick=()=>{editing=!editing;render();grid.classList.toggle('editing',editing);$('editBtn').setAttribute('aria-pressed',editing);$('editBtn').textContent=editing?'Finish editing':'Edit squares'};
 
 render();
 $('shareBtn').onclick=async()=>{
@@ -164,10 +175,30 @@ const HASH=/^#[\w-]{22}$/;
 
   const all=new Map(), links=[], saveKey='bingo-'+code;
   try{for(const x of JSON.parse(store(saveKey)||'[]'))all.set(x.id,x)}catch{}
-  const show=()=>{items=[...all.values()].filter(x=>!x.gone).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1));store(saveKey,JSON.stringify([...all.values()]));render()};
+  /* Counts: c maps each phone to [its taps, its last change], so two people tapping at once
+     both count. Squares from the first version have no c, just done: they count as 1. */
+  const me=store('bingo-me')||b64(crypto.getRandomValues(new Uint8Array(6)));store('bingo-me',me);
+  const parts=x=>x.c||(x.done?{old:[1,x.u]}:{});
+  const total=x=>Math.max(0,Object.values(parts(x)).reduce((t,p)=>t+p[0],0));
+  const cleanC=c=>{if(!c||typeof c!=='object')return;const o={};
+    for(const [k,p] of Object.entries(c).slice(0,60))if(/^[\w-]{1,20}$/.test(k)&&Array.isArray(p)&&Number.isInteger(p[0])&&p[1]>0)o[k]=[p[0],+p[1]];return o};
+  // Newest text wins; counts are combined. "more" means neither side had the full picture.
+  const merge=(a,v)=>{
+    const top=v.u>a.u?v:a, low=top===v?a:v;
+    if(!a.c&&!v.c)return{x:top,more:false};
+    if(!top.c||!low.c){                       // one side is still on the old page
+      const full=top.c?top:low, c={...full.c};
+      if(top!==full&&top.done&&!total(full))c.old=[1,top.u];
+      return{x:{...top,c},more:top!==full&&top.u>full.u};
+    }
+    const c={...top.c};let more=false;
+    for(const [k,p] of Object.entries(low.c))if(!c[k]||p[1]>c[k][1]){c[k]=p;more=true}
+    return{x:{...top,c},more};
+  };
+  const show=()=>{items=[...all.values()].filter(x=>!x.gone).map(x=>({...x,n:total(x)})).sort((a,b)=>a.at-b.at||(a.id<b.id?-1:1));store(saveKey,JSON.stringify([...all.values()]));render()};
   const send=async(l,x)=>{if(l.up())await l.pub(x.id,await seal(x),x.u)};
-  const put=(id,p)=>{const old=all.get(id)||{};const x={...old,...p,id,u:Math.max(Date.now(),(old.u||0)+1)};all.set(id,x);show();links.forEach(l=>send(l,x))};
-  col={doc:id=>({update:async p=>put(id,p),delete:async()=>put(id,{gone:true})}),add:async p=>put(b64(crypto.getRandomValues(new Uint8Array(9))),p)};
+  const put=(id,p)=>{const old=all.get(id)||{};const x={...old,...p,id};x.done=total(x)>0;Object.assign(x,{u:Math.max(Date.now(),(old.u||0)+1)});all.set(id,x);show();links.forEach(l=>send(l,x))};
+  col={doc:id=>({update:async p=>put(id,p),delete:async()=>put(id,{gone:true}),count:async by=>{const x=all.get(id);if(by<0&&!total(x))return;const c={...parts(x)},[k,q]=c[me]||[0,0];c[me]=[k+by,Math.max(Date.now(),q+1)];put(id,{c,...(by>0?{doneAt:Date.now()}:{})})}}),add:async p=>put(b64(crypto.getRandomValues(new Uint8Array(9))),p)};
 
   if(all.size){ready=true;show()}
   const slow=setTimeout(()=>{ready=true;render();say("Can't reach the others right now. Your changes are saved on this phone and will send when it reconnects.")},10000);
@@ -176,8 +207,12 @@ const HASH=/^#[\w-]{22}$/;
     let v;try{v=await unseal(t)}catch{return}
     if(!v||typeof v.id!=='string'||(id&&id!==v.id)||!(v.u>0))return;
     l.seen.set(v.id,Math.max(v.u,l.seen.get(v.id)||0));
-    if(v.u<=(all.get(v.id)?.u||0))return;
-    all.set(v.id,{id:v.id,text:String(v.text||'').slice(0,80),who:String(v.who||'').slice(0,20),done:v.done===true,doneAt:v.doneAt,at:+v.at||0,gone:v.gone===true,u:+v.u});show();
+    const inc={id:v.id,text:String(v.text||'').slice(0,80),who:String(v.who||'').slice(0,20),done:v.done===true,doneAt:v.doneAt,at:+v.at||0,gone:v.gone===true,u:+v.u};
+    const c=cleanC(v.c);if(c)inc.c=c;
+    const mine=all.get(v.id);
+    if(!mine){all.set(v.id,inc);return show()}
+    const {x,more}=merge(mine,inc);
+    if(more)put(v.id,x);else if(x!==mine&&JSON.stringify(x)!==JSON.stringify(mine)){all.set(v.id,x);show()}
   };
   const joined=l=>setTimeout(()=>{online();for(const x of all.values())if(x.u>(l.seen.get(x.id)||0))send(l,x)},2000);
 
